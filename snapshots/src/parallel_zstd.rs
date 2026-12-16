@@ -1,8 +1,8 @@
 //! Reader that decompresses the independent frames of a multi-frame zstd archive in parallel.
 use {
-    crate::multiframe::ZSTD_FRAME_SIZE,
+    crate::{buffer_pool::BufferPool, multiframe::ZSTD_FRAME_SIZE},
     agave_worker_pool::{WorkerPool, WorkerPoolConfig},
-    crossbeam_channel::{Receiver, Sender, bounded, unbounded},
+    crossbeam_channel::{Receiver, Sender, bounded},
     std::{
         collections::VecDeque,
         io::{self, BufRead, Chain, Cursor, Read},
@@ -98,7 +98,8 @@ impl<R: BufRead> ParallelZstdReader<R> {
         num_decoders: NonZeroUsize,
         max_parallel_frame_size: u64,
     ) -> io::Result<Self> {
-        let buffers = BufferPool::new();
+        // Sized for a decoded frame of the archiver, which a compressed frame fits in too.
+        let buffers = BufferPool::new(ZSTD_FRAME_SIZE as usize);
         let decoder_buffers = buffers.clone();
         let decoders = WorkerPool::spawn(
             WorkerPoolConfig::new("solZstdDec", num_decoders),
@@ -238,37 +239,6 @@ impl FrameDecoder {
         self.decompressor
             .decompress_to_buffer(compressed_frame, &mut output)?;
         Ok(output)
-    }
-}
-
-/// Shared by the reader and the decoders for compressed and decoded frames, to avoid alloc churn.
-#[derive(Clone)]
-struct BufferPool {
-    done_sender: Sender<Vec<u8>>,
-    available_receiver: Receiver<Vec<u8>>,
-}
-
-impl BufferPool {
-    fn new() -> Self {
-        let (done_sender, available_receiver) = unbounded();
-        Self {
-            done_sender,
-            available_receiver,
-        }
-    }
-
-    fn get(&self) -> Vec<u8> {
-        // Sized for a decoded frame of the archiver, which a compressed frame fits in too.
-        self.available_receiver
-            .try_recv()
-            .unwrap_or_else(|_| Vec::with_capacity(ZSTD_FRAME_SIZE as usize))
-    }
-
-    fn put(&self, mut buffer: Vec<u8>) {
-        buffer.clear();
-        self.done_sender
-            .send(buffer)
-            .expect("the pool should keep its channel open");
     }
 }
 

@@ -2,6 +2,7 @@
 
 mod archive;
 mod archive_format;
+mod buffer_pool;
 pub mod error;
 pub mod hardened_unpack;
 mod kind;
