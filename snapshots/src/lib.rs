@@ -21,6 +21,7 @@ pub use {
     archive::archive_snapshot,
     archive_format::*,
     kind::{SnapshotArchiveKind, SnapshotKind},
+    multiframe::{MultiFrameZstdWriter, ZSTD_FRAME_SIZE},
     snapshot_interval::SnapshotInterval,
     snapshot_version::SnapshotVersion,
     unarchive::{streaming_unarchive_snapshot, unpack_genesis_archive},

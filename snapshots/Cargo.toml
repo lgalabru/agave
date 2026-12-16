@@ -51,5 +51,9 @@ agave-logger = { path = "../logger", features = ["agave-unstable-api", "auto-col
 agave-snapshots = { path = ".", features = ["agave-unstable-api"] }
 solana-hash = { workspace = true, features = ["atomic"] }
 
+[[bench]]
+name = "multiframe_writer"
+harness = false
+
 [lints]
 workspace = true
