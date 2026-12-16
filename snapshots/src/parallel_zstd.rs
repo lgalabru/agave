@@ -259,7 +259,8 @@ mod tests {
     }
 
     fn compress(data: &[u8]) -> Vec<u8> {
-        let mut writer = MultiFrameZstdWriter::new(Vec::new(), 1, TEST_FRAME_SIZE).unwrap();
+        let mut writer =
+            MultiFrameZstdWriter::new(Vec::new(), 1, TEST_FRAME_SIZE, NonZeroUsize::MIN).unwrap();
         writer.write_all(data).unwrap();
         writer.finish().unwrap()
     }

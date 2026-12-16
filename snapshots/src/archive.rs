@@ -2,7 +2,7 @@ use {
     crate::{
         ArchiveFormat, Result, SnapshotArchiveKind,
         error::ArchiveSnapshotPackageError,
-        multiframe::{MultiFrameZstdWriter, ZSTD_FRAME_SIZE},
+        multiframe::{MultiFrameZstdWriter, NUM_ZSTD_COMPRESSORS, ZSTD_FRAME_SIZE},
         paths,
         snapshot_archive_info::SnapshotArchiveInfo,
         snapshot_hash::SnapshotHash,
@@ -234,6 +234,7 @@ pub fn archive_snapshot(
                     archive_writer,
                     config.compression_level,
                     ZSTD_FRAME_SIZE,
+                    NUM_ZSTD_COMPRESSORS,
                 )
                 .map_err(E::CreateEncoder)?;
                 do_archive_files(&mut encoder)?;

@@ -4,7 +4,7 @@
 //! The input must be real account data, since compression speed depends on the content:
 //!
 //! ```text
-//! AGAVE_BENCH_ACCOUNTS_DIR=<dir> AGAVE_BENCH_OUTPUT=<file|sink> \
+//! AGAVE_BENCH_ACCOUNTS_DIR=<dir> AGAVE_BENCH_OUTPUT=<file|sink> AGAVE_BENCH_COMPRESSORS=<n> \
 //!     cargo bench -p agave-snapshots --bench multiframe_writer
 //! ```
 //!
@@ -20,6 +20,7 @@ use {
         env,
         fs::{self, File},
         io::{self, Read, Write},
+        num::NonZeroUsize,
         path::{Path, PathBuf},
         time::{Duration, Instant},
     },
@@ -34,15 +35,19 @@ fn main() -> io::Result<()> {
     // `cargo bench` passes `--bench`; there are no other arguments.
     let accounts_dir = PathBuf::from(env_var("AGAVE_BENCH_ACCOUNTS_DIR")?);
     let output = env_var("AGAVE_BENCH_OUTPUT")?;
+    let num_compressors = env_var("AGAVE_BENCH_COMPRESSORS")?
+        .parse::<NonZeroUsize>()
+        .map_err(|err| io::Error::new(io::ErrorKind::InvalidInput, err))?;
     let input_paths = sorted_files(&accounts_dir)?;
 
     let start = Instant::now();
     let figures = if output == "sink" {
-        archive(&input_paths, io::sink())?
+        archive(&input_paths, io::sink(), num_compressors)?
     } else {
         archive(
             &input_paths,
             large_file_buf_writer(&output, &IoSetupState::default())?,
+            num_compressors,
         )?
     };
     let wall = start.elapsed();
@@ -55,8 +60,9 @@ fn main() -> io::Result<()> {
         inner,
     } = figures;
     println!(
-        "files={} uncompressed_bytes={uncompressed_bytes} compressed_bytes={compressed_bytes} \
-         wall_s={:.3} mb_per_s={:.1} read_s={:.3} writer_s={:.3} inner_s={:.3}",
+        "compressors={num_compressors} files={} uncompressed_bytes={uncompressed_bytes} \
+         compressed_bytes={compressed_bytes} wall_s={:.3} mb_per_s={:.1} read_s={:.3} \
+         writer_s={:.3} inner_s={:.3}",
         input_paths.len(),
         wall.as_secs_f64(),
         uncompressed_bytes as f64 / 1e6 / wall.as_secs_f64(),
@@ -75,14 +81,18 @@ struct Figures {
     inner: Duration,
 }
 
-fn archive(input_paths: &[PathBuf], output: impl Write) -> io::Result<Figures> {
+fn archive(
+    input_paths: &[PathBuf],
+    output: impl Write,
+    num_compressors: NonZeroUsize,
+) -> io::Result<Figures> {
     let output = TimedWriter {
         inner: output,
         busy: Duration::ZERO,
         bytes: 0,
     };
     let level = ZstdConfig::default().compression_level;
-    let mut writer = MultiFrameZstdWriter::new(output, level, ZSTD_FRAME_SIZE)?;
+    let mut writer = MultiFrameZstdWriter::new(output, level, ZSTD_FRAME_SIZE, num_compressors)?;
     let mut chunk = vec![0; READ_CHUNK_SIZE];
     let mut read = Duration::ZERO;
     let mut writer_busy = Duration::ZERO;
